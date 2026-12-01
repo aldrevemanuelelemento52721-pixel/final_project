@@ -25,7 +25,6 @@ class MemberController extends Controller
         return response()->streamDownload(function () {
             $output = fopen('php://output', 'w');
             fputcsv($output, ['first_name', 'last_name', 'email', 'psn'], ',', '"', '');
-            fputcsv($output, ['Maria', 'Santos', 'maria.santos@example.com', '1234-5678-9012'], ',', '"', '');
             fclose($output);
         }, 'citizen-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
