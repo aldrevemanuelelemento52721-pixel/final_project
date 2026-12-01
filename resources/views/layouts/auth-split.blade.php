@@ -35,13 +35,11 @@
             @yield('content')
         </div>
 
-        @unless(request()->routeIs('register', 'staff.register'))
-            <footer class="split-auth-footer">
-                <a href="{{ route('privacy.show') }}" data-legal-dialog="privacy-dialog">Privacy policy</a>
-                <span aria-hidden="true">•</span>
-                <a href="{{ route('terms.show') }}" data-legal-dialog="terms-dialog">Terms of use</a>
-            </footer>
-        @endunless
+        <footer class="split-auth-footer">
+            <a href="{{ route('privacy.show') }}" data-legal-dialog="privacy-dialog">Privacy policy</a>
+            <span aria-hidden="true">•</span>
+            <a href="{{ route('terms.show') }}" data-legal-dialog="terms-dialog">Terms of use</a>
+        </footer>
     </main>
 </div>
 @include('partials.legal-dialogs')

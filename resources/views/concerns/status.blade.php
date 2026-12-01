@@ -89,6 +89,7 @@
           <h2 id="submitted-concern-title">Submitted concern</h2>
           <p>Submitted: {{ $submittedAt->format('M j, Y') }} • {{ $submittedAt->format('g:i A') }}</p>
         </div>
+        <h3 class="status-summary-title">{{ $concern->title ?: 'Concern report' }}</h3>
         <p class="status-summary-description">{{ $concern->description }}</p>
         <div class="status-summary-field">
           <span>Barangay</span>

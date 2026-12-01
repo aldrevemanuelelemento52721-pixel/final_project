@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $id
  * @property string $reference
+ * @property string|null $title
  * @property int $user_id
  * @property string $barangay
+ * @property string|null $registered_barangay
  * @property string $description
  * @property string|null $location
  * @property array|null $categories
@@ -26,7 +28,7 @@ use Illuminate\Database\Eloquent\Model;
 class Concern extends Model
 {
     protected $fillable = [
-        'reference', 'user_id', 'barangay', 'description', 'location', 'categories',
+        'reference', 'title', 'user_id', 'barangay', 'registered_barangay', 'description', 'location', 'categories',
         'photo_path', 'photo_name', 'submitted_at', 'analyzed_at', 'matched_at', 'reviewed_at', 'resolved_at',
         'decision', 'matched_ordinance_id', 'reviewed_by', 'viewed_at', 'assigned_to', 'suggest_new',
         'latitude', 'longitude', 'reports_count', 'canonical_concern_id', 'rejection_reason', 'photo_size',
@@ -129,12 +131,13 @@ class Concern extends Model
      */
     public function scopeFilter($query, array $filters)
     {
-        // Search text: reference number, description, location or barangay
+        // Search text: reference number, title, description, location or barangay
         $q = trim((string) ($filters['q'] ?? ''));
         if ($q !== '') {
             $like = '%'.addcslashes($q, '%_\\').'%';
             $query->where(function ($w) use ($like) {
                 $w->where('reference', 'like', $like)
+                  ->orWhere('title', 'like', $like)
                   ->orWhere('description', 'like', $like)
                   ->orWhere('location', 'like', $like)
                   ->orWhere('barangay', 'like', $like);

@@ -640,6 +640,17 @@ table caption{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overf
   gap:12px;
   padding:7px 8px 14px;
   border-bottom:1px solid var(--line);
+  border-radius:8px;
+  color:var(--ink);
+  text-decoration:none;
+}
+.account-menu-profile:hover{
+  background:var(--bg);
+  text-decoration:none;
+}
+.account-menu-profile:focus-visible{
+  outline:2px solid var(--navy);
+  outline-offset:2px;
 }
 .account-avatar{
   display:grid;
@@ -865,9 +876,13 @@ html[data-theme="dark"] .account-menu-btn{
   color:var(--ink);
 }
 html[data-theme="dark"] .account-menu-link,
-html[data-theme="dark"] .account-menu-theme{color:var(--ink)}
+html[data-theme="dark"] .account-menu-theme,
+html[data-theme="dark"] .account-menu-profile{color:var(--ink)}
+html[data-theme="dark"] .account-menu-profile:focus-visible{outline-color:#a6c8ef}
 html[data-theme="dark"] .account-menu-link:hover,
-html[data-theme="dark"] .account-menu-theme:hover{background:#273449}
+html[data-theme="dark"] .account-menu-theme:hover,
+html[data-theme="dark"] .account-menu-profile:hover{background:#273449}
+html[data-theme="dark"] .account-menu-signout button{color:#ffc1bd}
 html[data-theme="dark"] .account-menu-signout button:hover{background:#462727}
 html[data-theme="dark"] .table th,
 html[data-theme="dark"] .table tfoot td{border-color:var(--line);background:#182230;color:var(--muted)}
@@ -1333,6 +1348,7 @@ html[data-theme="dark"] .site-footer{background:var(--brand-navy-hover);color:#a
     padding:4px 2px 12px;
     border-color:rgba(255,255,255,.2);
   }
+  .citizen-mobile-drawer .account-menu-profile:hover{background:rgba(255,255,255,.12)}
   .citizen-mobile-drawer .account-menu-identity strong{color:#fff}
   .citizen-mobile-drawer .account-email{color:rgba(255,255,255,.72)}
   .citizen-mobile-drawer .account-menu-links{
@@ -2159,12 +2175,18 @@ body select,
   color:var(--muted);
   font-size:10px;
 }
+.status-summary-title{
+  margin:12px 0 4px;
+  color:var(--ink);
+  font-size:17px;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
 .status-summary-description{
-  margin:10px 0;
+  margin:0 0 12px;
   color:var(--ink);
   font-size:13px;
-  font-weight:600;
-  line-height:1.4;
+  line-height:1.55;
   overflow-wrap:anywhere;
 }
 .status-summary-field{

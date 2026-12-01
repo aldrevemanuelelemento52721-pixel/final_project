@@ -22,6 +22,7 @@ class EmailOtpService
         if (! in_array($purpose, [
             'citizen_registration',
             'citizen_activation',
+            'masterlist_activation',
             'staff_registration',
             'password_reset',
             'account_email',

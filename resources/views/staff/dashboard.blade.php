@@ -77,6 +77,7 @@
       <span>
         <a href="{{ route('staff.concerns.show', $concern) }}"><b>{{ $concern->reference }}</b></a>
         · {{ $concern->barangay }} · {{ $concern->submitted_at->format('j M Y, h:i A') }}
+        <br><b>{{ $concern->title ?: 'Concern report' }}</b>
         <br>{{ \Illuminate\Support\Str::limit($concern->description, 160) }}
       </span>
       <b>{{ $concern->reports_count }} {{ \Illuminate\Support\Str::plural('report', $concern->reports_count) }}</b>

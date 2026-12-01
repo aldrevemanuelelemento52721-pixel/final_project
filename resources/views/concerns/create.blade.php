@@ -17,6 +17,12 @@
 
     <div class="concern-form-grid">
       <div class="concern-form-column concern-form-left">
+        <div class="concern-form-field">
+          <label class="field" for="concernTitle">Concern title *</label>
+          <input id="concernTitle" name="title" maxlength="120" value="{{ $v('title') }}" placeholder="E.g., Severe Street Flooding" required>
+          <div class="hint">Use a short title that summarizes the issue.</div>
+          @error('title')<div class="error show" role="alert">{{ $message }}</div>@enderror
+        </div>
         <div class="concern-form-field concern-description-field">
           <label class="field" for="concern">Describe your concern *</label>
           <textarea id="concern" name="concern" maxlength="2000" class="{{ $errors->has('concern') ? 'invalid' : '' }}" placeholder="What happened, where, and when?">{{ $v('concern') }}</textarea>
@@ -59,6 +65,8 @@
             <h3 id="locationMapTitle">Pin Location on Map</h3>
             <button type="button" class="btn location-current-btn" id="useCurrentLocation">Use my current location</button>
           </div>
+          <p class="hint">Your registered barangay: <strong>{{ $registeredBarangay ?: 'Not assigned' }}</strong>. It will be recorded with your concern.</p>
+          @error('registered_barangay')<div class="error show" role="alert">{{ $message }}</div>@enderror
           <p class="hint location-map-message" id="locationMessage" aria-live="polite">Select a barangay to center the map and set a starting pin, then click or drag the pin to the exact location inside Victoria.</p>
           <div id="locationMap" class="location-map" role="application" aria-label="Map of Victoria. Place or drag the pin only inside the municipal boundary." data-barangay-coordinates='@json(config("concerns.barangay_coordinates"))' data-victoria-boundary='@json(config("concerns.victoria_boundary"))'></div>
           <input type="hidden" id="latitude" name="latitude" value="{{ $v('latitude') }}">

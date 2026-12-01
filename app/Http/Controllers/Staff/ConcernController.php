@@ -23,7 +23,7 @@ class ConcernController extends Controller
         $filters = $request->only(['q', 'category', 'barangay']);
         $status  = $request->query('status');
 
-        $query = Concern::filter($filters)->staffStatus($status);
+        $query = Concern::with(['user.barangay'])->filter($filters)->staffStatus($status);
         $concerns = $query
             ->latest('submitted_at')->paginate(15)->withQueryString();
 
@@ -49,19 +49,21 @@ class ConcernController extends Controller
             $concern->log('Viewed by staff');
         }
 
-        $concern->load(['user', 'matches.ordinance', 'matchedOrdinance', 'logs.user']);
+        $concern->load(['user.barangay', 'matches.ordinance', 'matchedOrdinance', 'logs.user']);
         $candidates = $concern->matches->sortByDesc('score')->values();
+        $photoAvailable = $concern->photo_path && Storage::disk('local')->exists($concern->photo_path);
 
         // No suggestions: show the page for manual linking
         if ($candidates->isEmpty()) {
             return view('staff.concerns.nomatch', [
                 'concern'   => $concern,
                 'ordinances' => Ordinance::orderBy('title')->get(['id', 'title', 'number']),
+                'photoAvailable' => $photoAvailable,
             ]);
         }
 
         // For each suggestion, which keywords were found (used for highlighting and the explanation)
-        $text  = trim($concern->description.' '.$concern->location);
+        $text  = trim(($concern->title ?? '').' '.$concern->description.' '.$concern->location);
         $rules = config('matching');
         $cands = $candidates->map(fn ($m) => [
             'match' => $m,
@@ -78,7 +80,7 @@ class ConcernController extends Controller
             'selected' => $selected,
             'section'  => $selected['match']->ordinance->bestSection($selected['hits']),
             'offices'  => $this->offices($concern),
-            'photoAvailable' => $concern->photo_path && Storage::disk('local')->exists($concern->photo_path),
+            'photoAvailable' => $photoAvailable,
         ]);
     }
 

@@ -9,10 +9,10 @@ use App\Http\Controllers\Admin\BarangayController;
 use App\Http\Controllers\Admin\CommitteeController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\ViolationController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConcernController;
-use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Staff;
@@ -27,24 +27,12 @@ Route::view('/privacy-policy', 'legal.privacy')->name('privacy.show');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1')->name('login.attempt');
-    Route::post('/login/citizen-otp', [AuthController::class, 'loginWithCitizenOtp'])
-        ->middleware('throttle:6,1')->name('login.citizen-otp');
-
-    // Citizen accounts are provisioned from the Victoria masterlist by Municipal Hall.
-    Route::get('/register', [RegisterController::class, 'show'])->name('register');
-    Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:6,1')->name('register.attempt');
-    Route::get('/activate-account', [RegisterController::class, 'showCitizenActivation'])->name('citizen.activate');
-    Route::post('/activate-account', [RegisterController::class, 'sendCitizenActivationCode'])
-        ->middleware('throttle:3,1')->name('citizen.activate.send');
-
-    // Staff registration includes one-time email verification and admin approval.
-    Route::get('/staff/register', [RegisterController::class, 'showStaff'])->name('staff.register');
-    Route::post('/staff/register', [RegisterController::class, 'storeStaff'])->middleware('throttle:6,1')->name('staff.register.attempt');
-    Route::get('/staff/register/verify', [RegisterController::class, 'verifyStaffPage'])->name('staff.register.verify');
-    Route::post('/staff/register/verify', [RegisterController::class, 'verifyStaff'])->middleware('throttle:6,1')->name('staff.register.verify.attempt');
-    Route::post('/staff/register/verify/resend', [RegisterController::class, 'resendStaffVerification'])->middleware('throttle:3,1')->name('staff.register.verify.resend');
-    Route::get('/staff/register/pending', [RegisterController::class, 'staffPending'])->name('staff.register.pending');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.attempt');
+    Route::get('/activate-otp', [AuthController::class, 'showActivation'])->name('activation.show');
+    Route::post('/activate-otp', [AuthController::class, 'verifyActivation'])
+        ->middleware('throttle:login')->name('activation.verify');
+    Route::post('/activate-otp/resend', [AuthController::class, 'resendActivation'])
+        ->middleware('throttle:3,1')->name('activation.resend');
 
     // Password Recovery
     Route::get('/password/reset', [PasswordResetController::class, 'requestForm'])->name('password.request');
@@ -128,14 +116,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'auth.session', 'act
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('audit', [AuditController::class, 'index'])->name('audit.index');
     Route::get('audit/export', [AuditController::class, 'export'])->name('audit.export');
+    Route::get('violations', [ViolationController::class, 'index'])->name('violations.index');
+    Route::post('violations', [ViolationController::class, 'store'])->name('violations.store');
+    Route::put('violations/{violation}', [ViolationController::class, 'update'])->name('violations.update');
     Route::get('accounts', [MemberController::class, 'index'])->name('members.index');
     Route::get('accounts/import-template', [MemberController::class, 'citizenCsvTemplate'])->name('members.import-template');
     Route::post('accounts/import', [MemberController::class, 'importCitizens'])->name('members.import');
+    Route::post('accounts', [MemberController::class, 'store'])->name('members.store');
     Route::delete('accounts/{member}', [MemberController::class, 'destroy'])->name('members.destroy');
     Route::put('accounts/{member}', [MemberController::class, 'update'])->name('members.update');
     Route::post('committees', [CommitteeController::class, 'store'])->name('committees.store');
-    Route::post('accounts/{member}/approve', [MemberController::class, 'approve'])->name('members.approve');
-    Route::post('accounts/{member}/decline', [MemberController::class, 'decline'])->name('members.decline');
     Route::post('accounts/{member}/toggle', [MemberController::class, 'toggle'])->name('members.toggle');
     Route::post('accounts/{member}/change-password', [MemberController::class, 'changePassword'])
         ->middleware('throttle:6,1')->name('members.change-password');
@@ -153,13 +143,4 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'auth.session', 'act
     Route::put('barangays/{barangay}', [BarangayController::class, 'update'])->name('barangays.update');
     Route::post('barangays/{barangay}/toggle', [BarangayController::class, 'toggle'])->name('barangays.toggle');
     Route::delete('barangays/{barangay}', [BarangayController::class, 'destroy'])->name('barangays.destroy');
-
-
-Route::prefix('admin')->middleware(['auth', 'admin'])->group(function () {
-    Route::get('summary', [App\Http\Controllers\Admin\ReportController::class, 'summary'])
-        ->name('admin.summary');
-
-    Route::get('summary/csv', [App\Http\Controllers\Admin\ReportController::class, 'exportCsv'])
-        ->name('admin.summary.exportCsv');
-});
 });

@@ -43,15 +43,27 @@ class ConcernController extends Controller
     }
 
     /** Step 1: the form (restored from the draft when coming back from the review page). */
-    public function create()
+    public function create(Request $request)
     {
         $barangays = Barangay::where('is_active',true)->orderBy('name')->pluck('name');
-        return view('concerns.create', ['draft' => session(self::DRAFT, []), 'barangays' => $barangays]);
+        return view('concerns.create', [
+            'draft' => session(self::DRAFT, []),
+            'barangays' => $barangays,
+            'registeredBarangay' => $request->user()->barangay?->name,
+        ]);
     }
 
     /** Validate the form and keep it as a draft in the session until the person confirms. */
     public function preview(Request $request)
     {
+        $request->merge(['title' => trim((string) $request->input('title', ''))]);
+        $registeredBarangay = $request->user()->barangay?->name;
+        if (! $registeredBarangay) {
+            return redirect()->route('concerns.create')->withErrors([
+                'registered_barangay' => 'Your account has no registered barangay. Please contact the Municipal Hall before submitting a concern.',
+            ]);
+        }
+
         $draft = session(self::DRAFT, []);
 
         if ($request->hasFile('photo')) {
@@ -95,6 +107,7 @@ class ConcernController extends Controller
         }
 
         $data = $request->validate([
+            'title'        => ['required', 'string', 'max:120'],
             'barangay'     => ['required', Rule::in(Barangay::where('is_active',true)->pluck('name')->all())],
             'concern'      => ['required', 'string', 'min:10', 'max:2000'],
             'location'     => ['nullable', 'string', 'max:150'],
@@ -106,6 +119,8 @@ class ConcernController extends Controller
                 ->keys()->all())],
             'photo'        => [empty($draft['photo_path']) ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
         ], [
+            'title.required' => 'Please enter a short title for your concern.',
+            'title.max'      => 'The concern title cannot be longer than 120 characters.',
             'barangay.required' => 'Please select a barangay.',
             'barangay.in'       => 'Please select a barangay from the list.',
             'latitude.required_with' => 'Please provide both coordinates for the map pin.',
@@ -132,7 +147,9 @@ class ConcernController extends Controller
         $photoSize = $draft['photo_size'] ?? 0;
 
         session([self::DRAFT => [
+            'title'      => $data['title'],
             'barangay'   => $data['barangay'],
+            'registered_barangay' => $registeredBarangay,
             'concern'    => $data['concern'],
             'location'   => $data['location'] ?? '',
             'latitude'   => isset($data['latitude']) ? round((float) $data['latitude'], 4) : null,
@@ -179,11 +196,20 @@ class ConcernController extends Controller
         $request->validate(['agree' => ['accepted']], ['agree.accepted' => 'Please confirm the details before submitting.']);
 
         $draft = session(self::DRAFT);
+        $registeredBarangay = $request->user()->barangay?->name;
+        if (! $registeredBarangay) {
+            return redirect()->route('concerns.create')->withErrors([
+                'registered_barangay' => 'Your account has no registered barangay. Please contact the Municipal Hall before submitting a concern.',
+            ]);
+        }
 
-        if (! $draft || empty($draft['photo_path']) || ! Storage::disk('local')->exists($draft['photo_path'])) {
+        if (! is_array($draft) || empty($draft['photo_path']) || ! Storage::disk('local')->exists($draft['photo_path'])) {
             session()->forget(self::DRAFT);
 
             return redirect()->route('concerns.create')->withErrors(['photo' => 'Please upload your photo again.']);
+        }
+        if (empty($draft['title'])) {
+            return redirect()->route('concerns.create')->withErrors(['title' => 'Please enter a title for your concern before submitting.']);
         }
 
         $dayStart = now()->startOfDay();
@@ -228,7 +254,7 @@ class ConcernController extends Controller
         $reviewers = Concern::primaryReviewersFor($draft['categories'] ?? []);
         $assignedTo = $reviewers ? implode('; ', $reviewers) : null;
 
-        $concern = DB::transaction(function () use ($draft, $request, $assignedTo) {
+        $concern = DB::transaction(function () use ($draft, $request, $assignedTo, $registeredBarangay) {
             $year = now()->year;
             DB::table('concern_reference_sequences')->insertOrIgnore([
                 'reference_year' => $year,
@@ -255,8 +281,10 @@ class ConcernController extends Controller
 
             return Concern::create([
                 'reference'    => $ref,
+                'title'        => $draft['title'],
                 'user_id'      => $request->user()->id,
                 'barangay'     => $draft['barangay'],
+                'registered_barangay' => $registeredBarangay,
                 'description'  => $draft['concern'],
                 'location'     => $draft['location'] ?: null,
                 'latitude'     => $draft['latitude'] ?? null,
@@ -529,9 +557,11 @@ class ConcernController extends Controller
             })->get();
 
         $categories = collect($draft['categories'] ?? []);
+        $draftText = trim(($draft['title'] ?? '').' '.($draft['concern'] ?? ''));
         foreach ($candidates as $candidate) {
             $categorySimilar = $categories->intersect($candidate->categories ?: [])->isNotEmpty();
-            $textSimilarity = similar_text(mb_strtolower($draft['concern']), mb_strtolower($candidate->description), $percent);
+            $candidateText = trim(($candidate->title ?? '').' '.$candidate->description);
+            similar_text(mb_strtolower($draftText), mb_strtolower($candidateText), $percent);
             if (! $categorySimilar && $percent < 55) continue;
 
             if (! empty($draft['latitude']) && $candidate->latitude) {

@@ -25,7 +25,7 @@ class EnsureAccountActive
 
             if ($notOnMasterlist) {
                 return redirect()->route('login')->withErrors([
-                    'identity' => 'This account is not on the Victoria citizen masterlist. Please contact the Municipal Hall.',
+                    'email' => 'This account is not on the Victoria citizen masterlist. Please contact the Municipal Hall.',
                 ]);
             }
 

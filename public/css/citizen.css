@@ -668,6 +668,13 @@ html[data-theme="dark"] .menu button:hover {
   text-transform: uppercase
 }
 
+.review-concern-title {
+  margin: 4px 0 12px;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.3
+}
+
 .review-category-chips {
   margin-top: 6px
 }

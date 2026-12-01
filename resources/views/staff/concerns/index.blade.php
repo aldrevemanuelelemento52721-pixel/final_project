@@ -34,20 +34,22 @@
   <div class="table-wrap">
     <table class="table" data-sortable>
       <caption>Community concerns</caption>
-      <thead><tr><th scope="col" data-sort-type="text">Reference</th><th scope="col" data-sort-type="text">Concern</th><th scope="col" data-sort-type="text">Barangay</th><th scope="col" data-sort-type="text">Categories</th><th scope="col" data-sort-type="text">Status</th><th scope="col" data-sort-type="date">Submitted</th></tr></thead>
+      <thead><tr><th scope="col" data-sort-type="text">Reference</th><th scope="col" data-sort-type="text">Concern</th><th scope="col" data-sort-type="text">Concern Barangay</th><th scope="col" data-sort-type="text">Submitted By</th><th scope="col" data-sort-type="text">Registered Barangay</th><th scope="col" data-sort-type="text">Categories</th><th scope="col" data-sort-type="text">Status</th><th scope="col" data-sort-type="date">Submitted</th></tr></thead>
       <tbody>
       @forelse($concerns as $c)
         @php [$label, $cls] = $c->staffStatus(); @endphp
         <tr class="clickable" data-href="{{ route('staff.concerns.show', $c) }}">
           <td data-label="Reference" data-sort="{{ $c->reference }}"><b>{{ $c->reference }}</b></td>
           <td data-label="Concern" data-sort="{{ $c->description }}">{{ \Illuminate\Support\Str::limit($c->description, 110) }}</td>
-          <td data-label="Barangay" data-sort="{{ $c->barangay }}">{{ $c->barangay }}</td>
+          <td data-label="Concern Barangay" data-sort="{{ $c->barangay }}">{{ $c->barangay }}</td>
+          <td data-label="Submitted By" data-sort="{{ $c->user?->name }}">{{ $c->user?->name ?: 'Account unavailable' }}</td>
+          <td data-label="Registered Barangay" data-sort="{{ $c->registered_barangay ?: $c->user?->barangay?->name }}">{{ $c->registered_barangay ?: ($c->user?->barangay?->name ?: 'Not recorded') }}</td>
           <td data-label="Categories"><div class="chips">@foreach($c->categoryKeys() as $k)<span class="chip {{ $cats[$k]['cls'] }}">{{ $cats[$k]['label'] }}</span>@endforeach</div></td>
           <td data-label="Status" data-sort="{{ $label }}"><span class="badge {{ $cls }}">{{ $label }}</span></td>
           <td data-label="Submitted" data-sort="{{ $c->submitted_at->toIso8601String() }}">{{ $c->submitted_at->format('j M Y') }}</td>
         </tr>
       @empty
-        <tr><td colspan="6" class="empty">No concerns match your filters.</td></tr>
+        <tr><td colspan="8" class="empty">No concerns match your filters.</td></tr>
       @endforelse
       </tbody>
     </table>
