@@ -26,24 +26,33 @@
         </span>
       </a>
 
-      <nav class="nav role-nav" id="citizenSidebar" aria-label="Citizen navigation">
-        <a class="nav-link {{ request()->routeIs('citizen.dashboard') ? 'active' : '' }}" href="{{ route('citizen.dashboard') }}">My concerns</a>
-        <a class="nav-link {{ request()->routeIs('concerns.create', 'concerns.review') ? 'active' : '' }}" href="{{ route('concerns.create') }}">Submit a concern</a>
-        <a class="nav-link {{ request()->routeIs('concerns.ordinance*') ? 'active' : '' }}" href="{{ route('concerns.ordinances') }}">Ordinances</a>
-        <a class="nav-link {{ request()->routeIs('concerns.status*') ? 'active' : '' }}" href="{{ route('concerns.status') }}">Track a concern</a>
+      <nav class="nav role-nav citizen-mobile-drawer" id="citizenSidebar" aria-label="Citizen navigation">
+        <div class="role-nav-links">
+          <a class="nav-link {{ request()->routeIs('citizen.dashboard') ? 'active' : '' }}" href="{{ route('citizen.dashboard') }}"><span class="desktop-nav-label">My concerns</span><span class="mobile-nav-label">Dashboard</span></a>
+          <a class="nav-link {{ request()->routeIs('concerns.create', 'concerns.review') ? 'active' : '' }}" href="{{ route('concerns.create') }}">Submit a concern</a>
+          <a class="nav-link {{ request()->routeIs('concerns.ordinance*') ? 'active' : '' }}" href="{{ route('concerns.ordinances') }}">Ordinances</a>
+          <a class="nav-link {{ request()->routeIs('concerns.status*') ? 'active' : '' }}" href="{{ route('concerns.status') }}">Track a concern</a>
+        </div>
+        @include('partials.account-menu', ['accountUser' => $u, 'mobileSidebar' => true])
       </nav>
 
       <div class="role-right-zone">
+        @include('partials.notification-menu')
+        @include('partials.account-menu', ['accountUser' => $u])
         <button class="mobile-menu-btn role-menu-toggle" id="citizenMenuBtn" type="button" aria-expanded="false" aria-controls="citizenSidebar" aria-label="Open navigation">☰</button>
-        @auth
-        <div class="topbar-actions">
-          @include('partials.notification-menu')
-          @include('partials.account-menu', ['accountUser' => $u])
-        </div>
-        @endauth
       </div>
     </div>
   </header>
+
+  @auth
+  <div class="role-utility-bar">
+    <h1 class="role-page-title">@yield('title')</h1>
+    <div class="topbar-actions">
+      @include('partials.notification-menu')
+      @include('partials.account-menu', ['accountUser' => $u, 'accountMenuClass' => 'mobile-account-menu-hidden'])
+    </div>
+  </div>
+  @endauth
 
   <div class="main-wrap">
     <main class="main role-main" id="main-content">
@@ -52,7 +61,7 @@
       </div>
     </main>
   </div>
-  @include('partials.site-footer', ['homeUrl' => route($u->homeRoute())])
+  @include('partials.system-footer', ['footerClass' => 'citizen-system-footer'])
 </div>
 @stack('scripts')
 <script>

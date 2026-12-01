@@ -42,13 +42,13 @@ You need PHP 8.3+, Composer, and MySQL (Laragon has all three).
 
 ---
 
-## 2. Email verification (Gmail OTP)
+## 2. Email verification and recovery (Gmail OTP)
 
-Registration and login both use a six-digit code sent by email. A new citizen account stays pending until its email code is verified. After registration, users sign in with their username, email, or mobile number and password, then enter the code sent to the email address on their account.
+Signing in normally uses a password and does not require an OTP. Citizens first activate their imported account with a six-digit email code, then set a permanent password. SB members verify their email during registration and wait for an administrator to approve their account. Password recovery and certain account-contact changes also use email codes.
 
-Every account that can sign in needs an email address. Mobile numbers remain optional contact information. The code expires after 5 minutes, can be used once, and allows up to 5 incorrect attempts. A new code can be requested after 60 seconds.
+Citizens sign in with their registered email. SB members and administrators can sign in with their username, email, or mobile number. Every account needs an email address; mobile numbers are optional contact information. A code expires after 10 minutes, can be used once, and allows up to 5 incorrect attempts. A new code can be requested after 60 seconds.
 
-Before running `php artisan migrate:fresh --seed`, set `ADMIN_EMAIL` in `.env` to an inbox you can open. The seeded administrator uses that email address and needs it to receive login codes. The starter password is still `admin`; change it after the first sign in. If the database was already seeded, update the administrator's email through Admin > Accounts or set `ADMIN_EMAIL` and run `php artisan db:seed`; this updates the email without resetting an existing administrator password.
+Before running `php artisan migrate:fresh --seed`, set `ADMIN_EMAIL` in `.env` to an inbox you can access. The seeded administrator uses that email address; normal sign-in is by password, while the inbox is needed for recovery and system email. The starter password is `admin`; change it after the first sign in. If the database was already seeded, update the administrator's email through Admin > Accounts or set `ADMIN_EMAIL` and run `php artisan db:seed`; this updates the email without resetting an existing administrator password.
 
 To use Gmail, open `.env` and set the mail values below. Use a Google **App Password**, not your normal Gmail password. Turn on 2-Step Verification in the Google account first, then create the App Password at https://myaccount.google.com/apppasswords.
 
@@ -92,23 +92,23 @@ The `email_otps` table stores only a hash of each code. Run the new migration wi
 
 ---
 
-## 3. Logging in
+## 3. Accounts and logging in
 
 | Who | How to get an account | Where you land after login |
 |---|---|---|
-| **Citizen** | Click   "Create an account" on the login page (`/register`) | My Dashboard (`/dashboard`) |
-| **SB member** | Created by an administrator or with the `php artisan sb:create` command. Their first sign-in requires an email code | Staff area (`/staff`) |
+| **Citizen** | Added to the Victoria masterlist by an administrator. Activate the account by email code and set a permanent password | My Dashboard (`/dashboard`) |
+| **SB member** | Register at `/staff/register`, verify the email code, and wait for administrator approval. An administrator can also create one with `php artisan sb:create` | Staff area (`/staff`) |
 | **Administrator** | Created by the seeder using the `ADMIN_EMAIL` value in `.env`; starter password: `admin` | Admin area (`/admin`) |
 
-- Change the admin password right away (Admin > Password settings). `admin` is only a starting password.
+- Change the admin password right away (Admin > Password settings). Use at least 8 characters with letters, numbers, and a symbol. `admin` is only a starting password.
 - Each side is closed to the others. If you open a page that belongs to another side, you are sent back to your own home page.
-- Nobody picks their own role. Everyone who registers is a citizen.
+- Users cannot choose their own role. Citizens are provisioned from the municipal masterlist; SB-member accounts require approval unless created directly by an administrator.
 
 **Creating a real SB member account** (run in the terminal, it asks for the password):
 ```
 php artisan sb:create "Juan Dela Cruz" juan@example.com
 ```
-The password needs 12+ characters with letters, numbers and a symbol. Later, SB accounts will be given through the office-request flow (not built yet).
+The password needs at least 8 characters with letters, numbers, and a symbol. This command creates an active SB-member account directly; use the registration page for email verification and administrator approval.
 
 ---
 
@@ -131,7 +131,7 @@ Good to know:
   - **Under Review**: sent, not reviewed yet
   - **Reviewed**: staff reviewed it
   - **Resolved**: marked as resolved
-- Analysis, ordinance matching, and staff review are **not built yet**. For now every concern stays "Under Review" and the Reviewed / Resolved counts stay at 0.
+- Concerns are analyzed and matched to eligible ordinances automatically after submission. The tracker shows the stages **Received**, **Analyzed**, **Matched** (when suggestions are found), and **Reviewed** after staff review. See section 7 for the matching rules.
 
 ---
 
@@ -144,7 +144,7 @@ Sign in at `/login`. You land on the **Community overview**.
 | Community overview | `/staff` | Totals, a map of Victoria with a pin per barangay, a chart by month and category, and a table per barangay. Filter by barangay, category and 3 or 6 months |
 | Concerns | `/staff/concerns` | Every concern. Search, and filter by category, status and barangay |
 | One concern | `/staff/concerns/{reference}` | The suggested ordinances (with a score bar), the concern next to the best-fitting section of the ordinance with the matching words highlighted, and the decision buttons |
-| Recurring issues | `/staff/recurring` | Problems reported in 2 or more different months in the same barangay. Flag them for review or for a new ordinance |
+| Recurring issues | `/staff/recurring` | Problems reported in the same barangay and category across multiple months. The default is 2 months and 1 report per month; administrators can adjust these thresholds in Settings |
 | Ordinances | `/staff/ordinances` | The ordinance list (search, category, status). Add a new ordinance with its keywords. Open one to read its text |
 | Barangay directory | `/staff/barangays` | Counts per barangay, and a page for each barangay with its concerns and ordinances |
 
@@ -175,16 +175,14 @@ Sign in at `/login`. You land on the **Community overview**.
 | Page | URL | What it does |
 |---|---|---|
 | Administration | `/admin` | Your account, your role, latest activity |
-| Password settings | `/admin/password` | Change your password (12+ characters, with a number and a symbol). Other devices get signed out |
+| Password settings | `/admin/password` | Change your password (8+ characters with letters, numbers, and a symbol). Other devices get signed out |
 | Audit trail / History | `/admin/audit` | Last 30 days of events, with a CSV download |
-| Accounts | `/admin/accounts` | See all accounts and remove them |
+| Accounts | `/admin/accounts` | Review accounts, edit account details, approve or decline SB-member registrations, activate/deactivate accounts, import citizens from CSV, and remove eligible accounts |
+| Settings | `/admin/settings` | Set the minimum recurring months and reports per month |
 
 What admins **cannot** do (on purpose):
-- Change anyone's role or make someone an administrator.
-- Add accounts or edit permissions.
+- Change existing account roles, grant permissions, or create another administrator.
 - Remove an administrator account.
-
-Roles will only be given through an **office request**. That part is not built yet.
 
 The two log tabs:
 - **Audit trail**: security things (password changed, account removed).
@@ -207,7 +205,7 @@ This is the "brain" that suggests which ordinances fit a concern. It uses simple
 - Score under **24** = not suggested.
 - **64 or more** = high confidence, **40 to 63** = medium, **24 to 39** = low.
 - The best 5 are kept, highest score first.
-- Ordinances with the status **Draft** are never suggested.
+- Only ordinances with the status **Active** are considered for matching. Other statuses, including Draft, are not suggested.
 - The score bar on the staff page is the score as a percentage of the best possible score (76).
 - Keywords also match word endings: `flood` finds "flooding", but `rain` does not find "train".
 
@@ -259,11 +257,10 @@ Every controller, model, and middleware has a short comment above each function 
 
 ---
 
-## 9. Not built yet
+## 9. Current limitations
 
-- Editing or deleting an ordinance (you can add and view them)
-- A sign-up / approval flow for SB members, and the office-request flow for giving roles
-- Marking a concern as **Resolved** (the dashboard shows the count, but nothing sets it yet)
-- The "Reports" and "Settings" pages and "Import ordinance" from the first design
-- Barangay officials (the tab is an empty list)
-- Email verification and password reset (nothing is emailed)
+- Deleting ordinances is not available. SB members can add and edit ordinances.
+- Ordinances can be loaded from the project-root `Ordinances/` folder with the seeder; there is no general-purpose ordinance import page.
+- There is no workflow that marks a concern as **Resolved** yet.
+- Recurring-issue analysis is monthly; it does not calculate weekly/yearly recurrence or unique-resident counts.
+- The barangay-officials list has no official records loaded.
