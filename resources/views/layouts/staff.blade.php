@@ -12,23 +12,26 @@
 <link rel="stylesheet" href="{{ asset('css/base.css') }}">
 <link rel="stylesheet" href="{{ asset('css/legal.css') }}">
 <link rel="stylesheet" href="{{ asset('css/role-sidebar.css') }}">
+@if(auth()->user()?->role === 'sb_member')
+<link rel="stylesheet" href="{{ asset('css/portal-mobile.css') }}">
+@endif
 @include('partials.role-sidebar-state')
 <script src="{{ asset('js/ui.js') }}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
 <script src="{{ asset('js/role-sidebar.js') }}" defer></script>
 @stack('head')
 </head>
-<body>
+<body class="{{ auth()->user()?->role === 'sb_member' ? 'sb-member-portal' : '' }}">
 <a class="skip-link" href="#main-content">Skip to main content</a>
 @php($u = auth()->user())
 <div class="role-app" data-role-app>
   @include('partials.role-sidebar', ['user' => $u])
   <div class="role-workspace">
     <header class="role-utility-bar">
-      <button class="role-menu-toggle" id="roleSidebarMobileToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar">☰</button>
-      @unless(request()->routeIs('account.settings'))
-        <h1 class="role-page-title">@yield('title')</h1>
-      @endunless
+      <div class="role-header-left">
+        <button class="role-menu-toggle" id="roleSidebarMobileToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar">☰</button>
+        @include('partials.role-breadcrumb', ['user' => $u])
+      </div>
       <div class="topbar-actions">
         @include('partials.notification-menu')
         @include('partials.account-menu', ['accountUser' => $u])
@@ -36,7 +39,20 @@
     </header>
 
     <main class="page role-main" id="main-content">
-      @if(session('status'))<div class="callout green flash" role="status">{{ session('status') }}</div>@endif
+      @hasSection('heading')
+        <header class="sb-page-header">
+          <div class="sb-page-heading-copy">
+            <h1>@yield('heading')</h1>
+            @if(trim($__env->yieldContent('lead')) !== '')
+              <p>@yield('lead')</p>
+            @endif
+          </div>
+          @hasSection('heading-actions')
+            <div class="sb-page-heading-actions">@yield('heading-actions')</div>
+          @endif
+        </header>
+      @endif
+      @if(session('status'))<div class="callout {{ session('status_type') === 'error' ? 'red' : 'green' }} flash" role="status">{{ session('status') }}</div>@endif
       @if($errors->any() && !request()->routeIs('staff.ordinances.index'))
         <div class="callout amber flash" role="alert"><b>Please check the following</b>
           <ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>

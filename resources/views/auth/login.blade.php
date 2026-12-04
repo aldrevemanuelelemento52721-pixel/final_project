@@ -3,7 +3,13 @@
 
 @section('content')
 <h1 class="split-heading">Sign in</h1>
-<p class="split-lead">Enter your registered email address and password.</p>
+<p class="split-lead">Enter your email address or Citizen ID and password.</p>
+
+@if($showSubmitNotice)
+    <div class="split-callout guest-submit-notice" role="status">
+        Sign in or <a href="{{ route('citizen-id.recovery.form') }}">find your Citizen ID</a> to submit and track your report. After signing in, you’ll continue to the concern form.
+    </div>
+@endif
 
 @if(session('status'))
     <div class="split-callout">{{ session('status') }}</div>
@@ -11,11 +17,17 @@
 
 <form method="POST" action="{{ route('login.attempt') }}" novalidate data-server-validation>
     @csrf
+    @if($showSubmitNotice)
+        <input type="hidden" name="action" value="submit-concern">
+    @endif
 
     <div class="split-field">
-        <label for="email">Email address *</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" placeholder="you@example.com">
-        @error('email')<div class="split-error">{{ $message }}</div>@enderror
+        <label for="identifier">Email address or Citizen ID *</label>
+        <input id="identifier" type="text" name="identifier" value="{{ old('identifier') }}" required autofocus autocomplete="username" placeholder="you@example.com or VIC-2026-000001">
+        @error('identifier')<div class="split-error">{{ $message }}</div>@enderror
+        <a class="split-link citizen-id-recovery-link" href="{{ route('citizen-id.recovery.form') }}">
+            Don't know your Citizen ID? Email it to me
+        </a>
     </div>
 
     <div class="split-field">

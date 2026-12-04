@@ -17,6 +17,7 @@ class User extends Authenticatable
     public const STATUS_PENDING = 'pending';
     public const STATUS_ACTIVE = 'active';
     public const STATUS_INACTIVE = 'inactive';
+    public const STATUS_SUSPENDED = 'suspended';
 
     protected $fillable = [
         'name', 'first_name', 'last_name', 'username', 'employee_id', 'id_number', 'birthdate', 'barangay_id', 'psn',
@@ -35,6 +36,7 @@ class User extends Authenticatable
             'is_victoria_masterlist' => 'boolean',
             'is_active'            => 'boolean',
             'is_activated'         => 'boolean',
+            'violation_count'      => 'integer',
             'birthdate'            => 'date',
             'email_verified_at'    => 'datetime',
             'password_changed_at'  => 'datetime',
@@ -42,6 +44,7 @@ class User extends Authenticatable
             'terms_accepted_at'    => 'datetime',
             'last_login_at'        => 'datetime',
             'verification_sent_at' => 'datetime',
+            'submission_suspended_until' => 'datetime',
             'committees'            => 'array',
         ];
     }
@@ -116,6 +119,11 @@ class User extends Authenticatable
     public function notifications()
     {
         return $this->hasMany(Notification::class);
+    }
+
+    public function violations()
+    {
+        return $this->hasMany(UserViolation::class);
     }
 
     public function authoredOrdinances(): BelongsToMany

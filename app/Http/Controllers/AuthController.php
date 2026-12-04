@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Barangay;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\CitizenIdRecoveryService;
 use App\Services\EmailOtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use App\Support\PasswordPolicy;
 use Illuminate\Validation\ValidationException;
@@ -14,53 +17,201 @@ use Illuminate\Validation\ValidationException;
 /** Sign in and sign out for every role. */
 class AuthController extends Controller
 {
-    public function showLogin()
+    public function showLogin(Request $request)
     {
-        return view('auth.login');
+        return view('auth.login', [
+            'showSubmitNotice' => $request->query('action') === 'submit-concern'
+                || $this->isSubmitConcernIntended($request),
+        ]);
+    }
+
+    public function showCitizenIdRecovery()
+    {
+        return view('auth.citizen-id-recovery', [
+            'barangays' => Barangay::query()->orderBy('name')->pluck('name'),
+        ]);
+    }
+
+    public function recoverCitizenId(Request $request, CitizenIdRecoveryService $recoveryService)
+    {
+        $data = $request->validateWithBag('citizenIdRecovery', [
+            'first_name' => ['required', 'string', 'max:120'],
+            'last_name' => ['required', 'string', 'max:120'],
+            'birthdate' => ['required', 'date_format:Y-m-d', 'before:today'],
+            'barangay' => ['required', 'string', 'exists:barangays,name'],
+            'email' => ['required', 'email', 'max:190'],
+        ], [
+            'first_name.required' => 'Enter the first name on the citizen record.',
+            'last_name.required' => 'Enter the last name on the citizen record.',
+            'birthdate.required' => 'Enter the birthdate on the citizen record.',
+            'barangay.required' => 'Select the registered barangay.',
+            'email.required' => 'Enter the email address where we can contact you.',
+        ]);
+
+        $email = trim($data['email']);
+        $normalizedEmail = mb_strtolower($email);
+        $firstName = mb_strtolower(trim($data['first_name']));
+        $lastName = mb_strtolower(trim($data['last_name']));
+
+        $user = User::query()
+            ->where('role', 'citizen')
+            ->where('is_victoria_masterlist', true)
+            ->whereNotNull('id_number')
+            ->where('id_number', '!=', '')
+            ->whereRaw('LOWER(TRIM(first_name)) = ?', [$firstName])
+            ->whereRaw('LOWER(TRIM(last_name)) = ?', [$lastName])
+            ->whereDate('birthdate', $data['birthdate'])
+            ->whereHas('barangay', fn ($query) => $query->where('name', $data['barangay']))
+            ->first();
+
+        if ($user) {
+            try {
+                $storedEmail = mb_strtolower(trim((string) $user->email));
+                if ($storedEmail !== '' && hash_equals($storedEmail, $normalizedEmail)) {
+                    $recoveryService->send($user);
+                } elseif ($storedEmail === '' && ! User::withTrashed()
+                    ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+                    ->exists()) {
+                    $recoveryService->sendEmailVerificationLink($user, $email);
+                }
+            } catch (ValidationException $exception) {
+                report($exception);
+            }
+        }
+
+        return redirect()->route('citizen-id.recovery.form')->with(
+            'citizen_id_recovery_status',
+            "If the details match a citizen record and the email can be verified, we'll email the Citizen ID to {$email}. Please check your inbox or spam folder."
+        );
+    }
+
+    public function showCitizenIdRecoveryEmailConfirmation(Request $request, User $user)
+    {
+        return view('auth.citizen-id-recovery-confirm-email', [
+            'email' => $this->signedCitizenIdRecoveryEmail($request, $user),
+        ]);
+    }
+
+    public function verifyCitizenIdRecoveryEmail(Request $request, User $user, CitizenIdRecoveryService $recoveryService)
+    {
+        $email = $this->signedCitizenIdRecoveryEmail($request, $user);
+
+        $normalizedEmail = mb_strtolower($email);
+        $verifiedUser = DB::transaction(function () use ($user, $email, $normalizedEmail) {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            if ($lockedUser->role !== 'citizen' || ! $lockedUser->is_victoria_masterlist || blank($lockedUser->id_number)) {
+                return null;
+            }
+
+            $currentEmail = mb_strtolower(trim((string) $lockedUser->email));
+            if ($currentEmail !== '') {
+                return null;
+            }
+
+            $emailInUse = User::withTrashed()
+                ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+                ->where('id', '!=', $lockedUser->id)
+                ->exists();
+            if ($emailInUse) {
+                return null;
+            }
+
+            $lockedUser->forceFill(['email' => $email])->save();
+
+            return $lockedUser;
+        });
+
+        if (! $verifiedUser) {
+            return redirect()->route('citizen-id.recovery.form')->with(
+                'citizen_id_recovery_status',
+                'We could not complete that email verification. Please check your address or contact the Municipal Hall.'
+            );
+        }
+
+        try {
+            $recoveryService->send($verifiedUser);
+        } catch (ValidationException $exception) {
+            report($exception);
+
+            return redirect()->route('citizen-id.recovery.form')->with(
+                'citizen_id_recovery_status',
+                'Your email address is verified, but we could not send your Citizen ID right now. Please try again later or contact the Municipal Hall.'
+            );
+        }
+
+        return redirect()->route('citizen-id.recovery.form')->with(
+            'citizen_id_recovery_status',
+            "Your email address is verified. We've emailed your Citizen ID to {$verifiedUser->email}. Please check your inbox or spam folder."
+        );
+    }
+
+    private function signedCitizenIdRecoveryEmail(Request $request, User $user): string
+    {
+        $email = trim((string) $request->query('email', ''));
+        abort_unless(
+            filter_var($email, FILTER_VALIDATE_EMAIL)
+                && $user->role === 'citizen'
+                && $user->is_victoria_masterlist
+                && filled($user->id_number),
+            404
+        );
+
+        return $email;
     }
 
     public function login(Request $request)
     {
         $credentials = $request->validate([
-            'email' => ['required', 'email', 'max:190'],
+            'identifier' => ['required', 'string', 'max:190'],
             'password' => ['required'],
         ], [
-            'email.required' => 'Please enter your registered email address.',
+            'identifier.required' => 'Please enter your email address or Citizen ID.',
             'password.required' => 'Please enter your password.',
         ]);
+        $submitConcernAfterLogin = $request->input('action') === 'submit-concern'
+            || $this->isSubmitConcernIntended($request);
 
-        $email = strtolower(trim($credentials['email']));
-        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        $identifier = mb_strtolower(trim($credentials['identifier']));
+        $user = User::query()
+            ->where(function ($query) use ($identifier) {
+                $query->whereRaw('LOWER(email) = ?', [$identifier])
+                    ->orWhere(function ($citizenQuery) use ($identifier) {
+                        $citizenQuery->where('role', 'citizen')
+                            ->where('is_victoria_masterlist', true)
+                            ->whereRaw('LOWER(id_number) = ?', [$identifier]);
+                    });
+            })
+            ->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             return back()
-                ->withInput($request->only('email', 'remember'))
+                ->withInput($request->only('identifier', 'remember'))
                 ->withErrors([
-                    'email' => 'The account or password is incorrect.',
+                    'identifier' => 'The account or password is incorrect.',
                 ]);
         }
 
         if ($user->status === User::STATUS_INACTIVE) {
             return back()
-                ->withInput($request->only('email', 'remember'))
+                ->withInput($request->only('identifier', 'remember'))
                 ->withErrors([
-                    'email' => 'Your account has been deactivated. Please contact the Municipal Hall.',
+                    'identifier' => 'Your account has been deactivated. Please contact the Municipal Hall.',
                 ]);
         }
 
         if (! in_array($user->role, ['admin', 'sb_member', 'citizen'], true)) {
             return back()
-                ->withInput($request->only('email', 'remember'))
+                ->withInput($request->only('identifier', 'remember'))
                 ->withErrors([
-                    'email' => 'The account or password is incorrect.',
+                    'identifier' => 'The account or password is incorrect.',
                 ]);
         }
 
         if ($user->role === 'citizen' && ! $user->is_victoria_masterlist) {
             return back()
-                ->withInput($request->only('email', 'remember'))
+                ->withInput($request->only('identifier', 'remember'))
                 ->withErrors([
-                    'email' => 'The account or password is incorrect.',
+                    'identifier' => 'The account or password is incorrect.',
                 ]);
         }
 
@@ -76,9 +227,9 @@ class AuthController extends Controller
                 app(EmailOtpService::class)->send($user->email, 'masterlist_activation');
             } catch (ValidationException $exception) {
                 return back()
-                    ->withInput($request->only('email', 'remember'))
+                    ->withInput($request->only('identifier', 'remember'))
                     ->withErrors([
-                        'email' => $exception->errors()['otp'][0] ?? 'The activation email could not be sent.',
+                        'identifier' => $exception->errors()['otp'][0] ?? 'The activation email could not be sent.',
                     ]);
             }
 
@@ -89,6 +240,9 @@ class AuthController extends Controller
                 'pending_activation_remember',
                 'url.intended',
             ]);
+            if ($submitConcernAfterLogin && $user->role === 'citizen') {
+                $request->session()->put('guest_action_after_login', 'submit-concern');
+            }
             $request->session()->regenerate();
             $request->session()->put([
                 'pending_activation_user_id' => $user->id,
@@ -110,9 +264,9 @@ class AuthController extends Controller
 
         if ($user->status !== User::STATUS_ACTIVE || ! $user->is_active) {
             return back()
-                ->withInput($request->only('email', 'remember'))
+                ->withInput($request->only('identifier', 'remember'))
                 ->withErrors([
-                    'email' => 'Your account is not active. Please contact the Municipal Hall.',
+                    'identifier' => 'Your account is not active. Please contact the Municipal Hall.',
                 ]);
         }
 
@@ -132,7 +286,15 @@ class AuthController extends Controller
         AuditLogger::activity('Signed in', 'Password', $user);
 
         if ($user->must_change_password) {
+            if ($submitConcernAfterLogin && $user->role === 'citizen') {
+                $request->session()->put('guest_action_after_login', 'submit-concern');
+            }
+
             return redirect()->route('password.force');
+        }
+
+        if ($submitConcernAfterLogin && $user->role === 'citizen') {
+            return redirect()->route('concerns.create');
         }
 
         return redirect()->route($user->homeRoute());
@@ -190,6 +352,8 @@ class AuthController extends Controller
         ])->save();
 
         $remember = (bool) $request->session()->pull('pending_activation_remember', false);
+        $openConcernForm = $request->session()->pull('guest_action_after_login') === 'submit-concern'
+            && $user->role === 'citizen';
         $request->session()->forget(['pending_activation_user_id', 'url.intended']);
         $request->session()->regenerate();
         Auth::login($user, $remember);
@@ -198,7 +362,7 @@ class AuthController extends Controller
         AuditLogger::security('Account activated', 'Email OTP verification', $user);
         AuditLogger::activity('Signed in', 'Email OTP account activation', $user);
 
-        return redirect()->route($user->homeRoute());
+        return redirect()->route($openConcernForm ? 'concerns.create' : $user->homeRoute());
     }
 
     public function resendActivation(Request $request, EmailOtpService $emailOtpService)
@@ -236,7 +400,7 @@ class AuthController extends Controller
         $request->session()->forget(['pending_activation_user_id', 'pending_activation_remember']);
 
         return redirect()->route('login')->withErrors([
-            'email' => 'Your activation session expired. Please sign in again.',
+            'identifier' => 'Your activation session expired. Please sign in again.',
         ]);
     }
 
@@ -284,9 +448,22 @@ class AuthController extends Controller
 
         AuditLogger::security('Password changed', 'Required first-sign-in password setup', $user);
 
+        $openConcernForm = $request->session()->pull('guest_action_after_login') === 'submit-concern'
+            && $user->role === 'citizen';
+
         return redirect()
-            ->route($user->homeRoute())
+            ->route($openConcernForm ? 'concerns.create' : $user->homeRoute())
             ->with('status', 'Your new password has been saved.');
+    }
+
+    private function isSubmitConcernIntended(Request $request): bool
+    {
+        $intended = $request->session()->get('url.intended');
+        if (! is_string($intended)) {
+            return false;
+        }
+
+        return parse_url($intended, PHP_URL_PATH) === route('concerns.create', [], false);
     }
 
     public function logout(Request $request)
@@ -299,7 +476,7 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('logged_out', true);
+        return redirect()->route('home')->with('logged_out', true);
     }
 
 }

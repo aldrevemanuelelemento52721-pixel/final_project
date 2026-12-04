@@ -19,6 +19,7 @@ class ViolationController extends Controller
         if (! in_array($status, Violation::STATUSES, true)) $status = '';
 
         $violations = Violation::query()
+            ->with(['user', 'concern'])
             ->when($q !== '', function ($query) use ($q) {
                 $like = '%'.addcslashes($q, '%_\\').'%';
                 $query->where(fn ($where) => $where
@@ -30,6 +31,31 @@ class ViolationController extends Controller
             ->latest('occurred_at')
             ->paginate(15)
             ->withQueryString();
+
+        $userIds = $violations->getCollection()
+            ->where('category', 'user_violation')
+            ->pluck('user_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $strikeNumbers = [];
+        if ($userIds->isNotEmpty()) {
+            $counts = [];
+            Violation::query()
+                ->where('category', 'user_violation')
+                ->whereIn('user_id', $userIds)
+                ->orderBy('id')
+                ->get(['id', 'user_id'])
+                ->each(function (Violation $record) use (&$counts, &$strikeNumbers) {
+                    $counts[$record->user_id] = ($counts[$record->user_id] ?? 0) + 1;
+                    $strikeNumbers[$record->id] = $counts[$record->user_id];
+                });
+        }
+        $violations->getCollection()->each(function (Violation $violation) use ($strikeNumbers) {
+            if ($violation->category === 'user_violation') {
+                $violation->setAttribute('strike_number', $strikeNumbers[$violation->id] ?? null);
+            }
+        });
 
         return view('admin.violations.index', [
             'violations' => $violations,
@@ -75,7 +101,7 @@ class ViolationController extends Controller
     {
         return $request->validate([
             'barangay' => ['required', 'string', Rule::in(config('concerns.barangays'))],
-            'category' => ['required', 'string', Rule::in(array_keys(config('concerns.categories')))],
+            'category' => ['required', 'string', Rule::in(array_merge(array_keys(config('concerns.categories')), ['user_violation']))],
             'description' => ['required', 'string', 'max:5000'],
             'occurred_at' => ['required', 'date'],
             'status' => ['required', 'string', Rule::in(Violation::STATUSES)],

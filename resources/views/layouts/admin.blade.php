@@ -27,10 +27,10 @@
     @include('partials.role-sidebar', ['user' => $u])
     <div class="role-workspace">
         <header class="role-utility-bar admin-utility-bar">
-            <button class="role-menu-toggle" id="roleSidebarMobileToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar">☰</button>
-            @unless(request()->routeIs('account.settings'))
-                <h1 class="role-page-title">@yield('heading')</h1>
-            @endunless
+            <div class="role-header-left">
+                <button class="role-menu-toggle" id="roleSidebarMobileToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar">☰</button>
+                @include('partials.role-breadcrumb', ['user' => $u])
+            </div>
             <div class="topbar-actions">
                 @include('partials.notification-menu')
                 @include('partials.account-menu', ['accountUser' => $u])
@@ -38,12 +38,16 @@
         </header>
 
         <main class="main role-main admin-main{{ request()->routeIs('admin.dashboard') ? ' admin-dashboard-main' : '' }}" id="main-content">
-            <div class="card-head"><div class="crumbs">Workspace &nbsp;/&nbsp; @yield('heading')</div></div>
             @unless(request()->routeIs('account.settings'))
-                <h1>@yield('heading')</h1>
-                @if(trim($__env->yieldContent('lead')) !== '')
-                    <p class="lead">@yield('lead')</p>
-                @endif
+                <div class="page-heading-row">
+                    <div class="page-heading-copy">
+                        <h1>@yield('heading')</h1>
+                        @if(trim($__env->yieldContent('lead')) !== '')
+                            <p class="lead">@yield('lead')</p>
+                        @endif
+                    </div>
+                    @yield('heading-actions')
+                </div>
             @endunless
 
             @if(session('status'))

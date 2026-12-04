@@ -55,6 +55,11 @@ class Concern extends Model
     /** The citizen who submitted this concern. */
     public function user() { return $this->belongsTo(User::class); }
 
+    public function userViolations()
+    {
+        return $this->hasMany(UserViolation::class);
+    }
+
     /** Use the reference number (not the id) in URLs. */
     public function getRouteKeyName(): string { return 'reference'; }
 
@@ -70,6 +75,9 @@ class Concern extends Model
 
     /** The ordinance staff chose for this concern (when confirmed or rejected). */
     public function matchedOrdinance() { return $this->belongsTo(Ordinance::class, 'matched_ordinance_id'); }
+
+    /** The SB member or staff account that recorded the final decision. */
+    public function reviewedBy() { return $this->belongsTo(User::class, 'reviewed_by'); }
 
     /** The activity log (viewed, confirmed, reassigned, ...). */
     public function logs() { return $this->hasMany(ConcernLog::class); }

@@ -6,7 +6,6 @@ use App\Models\Concern;
 use App\Models\Ordinance;
 use App\Models\User;
 use App\Models\Barangay;
-use App\Models\AuditLog;
 use App\Services\AuditLogger;
 use App\Services\OrdinanceMatcher;
 use App\Support\VictoriaBoundary;
@@ -19,12 +18,12 @@ use Illuminate\Validation\Rule;
 class ConcernController extends Controller
 {
     private const DRAFT = 'concern_draft';
-    private const DAILY_SUBMISSION_LIMIT = 10;
+    private const DAILY_SUBMISSION_LIMIT = 3;
 
     /** "My Dashboard": counts and the latest submissions for the signed-in citizen. */
     public function dashboard(Request $request)
     {
-        $mine = Concern::where('user_id', $request->user()->id);
+        $mine = Concern::with('user.barangay')->where('user_id', $request->user()->id);
 
         $stats = [
             'total'        => (clone $mine)->count(),
@@ -45,17 +44,41 @@ class ConcernController extends Controller
     /** Step 1: the form (restored from the draft when coming back from the review page). */
     public function create(Request $request)
     {
+        $user = $request->user();
+        $latestConcern = Concern::where('user_id', $user->id)->latest('created_at')->first();
+        $cooldownEndsAt = $latestConcern?->created_at?->copy()->addMinutes(5);
+        $cooldownActive = $cooldownEndsAt?->isFuture() ?? false;
+        $remainingToday = max(0, self::DAILY_SUBMISSION_LIMIT - Concern::where('user_id', $user->id)
+            ->where('created_at', '>=', now()->subDay())
+            ->count());
+        $submissionSuspendedUntil = $user->submission_suspended_until;
+        $accountSuspended = $user->status === User::STATUS_SUSPENDED;
+        $suspensionActive = $submissionSuspendedUntil?->isFuture() ?? false;
+        $violationCount = (int) $user->violation_count;
+
         $barangays = Barangay::where('is_active',true)->orderBy('name')->pluck('name');
         return view('concerns.create', [
             'draft' => session(self::DRAFT, []),
             'barangays' => $barangays,
-            'registeredBarangay' => $request->user()->barangay?->name,
+            'registeredBarangay' => $user->barangay?->name,
+            'cooldownEndsAt' => $cooldownActive ? $cooldownEndsAt : null,
+            'remainingToday' => $remainingToday,
+            'accountSuspended' => $accountSuspended,
+            'submissionSuspendedUntil' => $suspensionActive ? $submissionSuspendedUntil : null,
+            'violationCount' => $violationCount,
+            'permanentlyBlocked' => $accountSuspended && $violationCount >= 3,
+            'submissionLocked' => $accountSuspended || $suspensionActive,
+            'submissionsBlocked' => $accountSuspended || $suspensionActive || $cooldownActive || $remainingToday === 0,
         ]);
     }
 
     /** Validate the form and keep it as a draft in the session until the person confirms. */
     public function preview(Request $request)
     {
+        if ($block = $this->submissionBlock($request->user())) {
+            return back()->withInput()->withErrors([$block['key'] => $block['message']]);
+        }
+
         $request->merge(['title' => trim((string) $request->input('title', ''))]);
         $registeredBarangay = $request->user()->barangay?->name;
         if (! $registeredBarangay) {
@@ -109,7 +132,7 @@ class ConcernController extends Controller
         $data = $request->validate([
             'title'        => ['required', 'string', 'max:120'],
             'barangay'     => ['required', Rule::in(Barangay::where('is_active',true)->pluck('name')->all())],
-            'concern'      => ['required', 'string', 'min:10', 'max:2000'],
+            'concern'      => ['required', 'string', 'min:20', 'max:2000'],
             'location'     => ['nullable', 'string', 'max:150'],
             'latitude'     => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude'    => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
@@ -125,13 +148,17 @@ class ConcernController extends Controller
             'barangay.in'       => 'Please select a barangay from the list.',
             'latitude.required_with' => 'Please provide both coordinates for the map pin.',
             'longitude.required_with' => 'Please provide both coordinates for the map pin.',
-            'concern.required'  => 'Please describe your concern (at least 10 characters).',
-            'concern.min'       => 'Please describe your concern (at least 10 characters).',
+            'concern.required'  => 'Please describe your concern (at least 20 characters).',
+            'concern.min'       => 'Please describe your concern (at least 20 characters).',
             'photo.required'    => 'Please upload a JPG or PNG photo.',
             'photo.mimes'       => 'Please upload a JPG or PNG photo.',
             'photo.max'         => 'Photo must be 5 MB or smaller.',
             'photo.uploaded'    => 'The photo could not be uploaded. It must be 5 MB or smaller.',
         ]);
+
+        if ($block = $this->submissionBlock($request->user(), $data['concern'])) {
+            return back()->withInput()->withErrors([$block['key'] => $block['message']]);
+        }
 
         if (
             isset($data['latitude'], $data['longitude'])
@@ -212,20 +239,13 @@ class ConcernController extends Controller
             return redirect()->route('concerns.create')->withErrors(['title' => 'Please enter a title for your concern before submitting.']);
         }
 
-        $dayStart = now()->startOfDay();
-        $dayEnd = $dayStart->copy()->endOfDay();
-        $submissionsToday = Concern::where('user_id', $request->user()->id)
-            ->whereBetween('submitted_at', [$dayStart, $dayEnd])
-            ->count();
-        $duplicateReportsToday = AuditLog::where('actor_id', $request->user()->id)
-            ->where('type', 'history')
-            ->where('event', 'Duplicate concern linked')
-            ->whereBetween('created_at', [$dayStart, $dayEnd])
-            ->count();
-        if ($submissionsToday + $duplicateReportsToday >= self::DAILY_SUBMISSION_LIMIT) {
-            return back()->withErrors([
-                'submission_limit' => 'Daily submission limit reached. You can submit up to 10 concerns per day. Please try again tomorrow.',
+        if (mb_strlen(trim((string) ($draft['concern'] ?? ''))) < 20) {
+            return redirect()->route('concerns.create')->withErrors([
+                'concern' => 'Please describe your concern (at least 20 characters).',
             ]);
+        }
+        if ($block = $this->submissionBlock($request->user(), $draft['concern'])) {
+            return redirect()->route('concerns.create')->withErrors([$block['key'] => $block['message']]);
         }
 
         $duplicate = $this->findLikelyDuplicate($draft);
@@ -255,6 +275,11 @@ class ConcernController extends Controller
         $assignedTo = $reviewers ? implode('; ', $reviewers) : null;
 
         $concern = DB::transaction(function () use ($draft, $request, $assignedTo, $registeredBarangay) {
+            $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if ($block = $this->submissionBlock($user, $draft['concern'])) {
+                return $block;
+            }
+
             $year = now()->year;
             DB::table('concern_reference_sequences')->insertOrIgnore([
                 'reference_year' => $year,
@@ -297,6 +322,11 @@ class ConcernController extends Controller
                 'assigned_to'  => $assignedTo,
             ]);
         });
+
+        if (is_array($concern)) {
+            return redirect()->route('concerns.create')
+                ->withErrors([$concern['key'] => $concern['message']]);
+        }
 
         session()->forget(self::DRAFT);
 
@@ -393,7 +423,7 @@ class ConcernController extends Controller
 
     public function previewOrdinance(Ordinance $ordinance)
     {
-        if (auth()->user()?->role === 'citizen') {
+        if (! auth()->check() || auth()->user()?->role === 'citizen') {
             abort_unless(in_array($ordinance->status, Ordinance::CITIZEN_STATUSES, true), 404);
         }
 
@@ -537,7 +567,9 @@ class ConcernController extends Controller
                                 ->whereColumn('concern_reports.concern_id', 'concerns.id')
                                 ->where('concern_reports.user_id', $user->id);
                         });
-                })->first();
+                })
+                ->with(['reviewedBy.committeeAssignments'])
+                ->first();
 
         $mine = Concern::where('user_id', $user->id)
             ->orWhereIn('id', DB::table('concern_reports')->where('user_id', $user->id)->pluck('concern_id'))
@@ -573,6 +605,52 @@ class ConcernController extends Controller
             } elseif ($categorySimilar) {
                 return $candidate;
             }
+        }
+
+        return null;
+    }
+
+    /** Return a user-facing block when their account or recent submissions prevent another report. */
+    private function submissionBlock(User $user, ?string $description = null): ?array
+    {
+        if ($user->status === User::STATUS_SUSPENDED) {
+            return ['key' => 'rate_limit', 'message' => 'Your account is suspended and cannot submit concerns.'];
+        }
+
+        if ($user->submission_suspended_until?->isFuture()) {
+            return [
+                'key' => 'rate_limit',
+                'message' => 'Concern submissions are suspended until '.$user->submission_suspended_until->format('M j, Y h:i A').'.',
+            ];
+        }
+
+        $latestConcern = Concern::where('user_id', $user->id)->latest('created_at')->first();
+        $cooldownEndsAt = $latestConcern?->created_at?->copy()->addMinutes(5);
+        if ($cooldownEndsAt?->isFuture()) {
+            return [
+                'key' => 'rate_limit',
+                'message' => 'Please wait until '.$cooldownEndsAt->format('h:i A').' before submitting another concern.',
+            ];
+        }
+
+        $recent = Concern::where('user_id', $user->id)
+            ->where('created_at', '>=', now()->subDay());
+        if ($recent->count() >= self::DAILY_SUBMISSION_LIMIT) {
+            return [
+                'key' => 'rate_limit',
+                'message' => 'You have reached the maximum of 3 concern submissions within the last 24 hours.',
+            ];
+        }
+
+        $description = trim((string) $description);
+        if ($description !== '' && Concern::where('user_id', $user->id)
+            ->where('created_at', '>=', now()->subDay())
+            ->whereRaw('LOWER(TRIM(description)) = ?', [mb_strtolower($description)])
+            ->exists()) {
+            return [
+                'key' => 'concern',
+                'message' => 'You have already submitted this exact concern within the last 24 hours.',
+            ];
         }
 
         return null;

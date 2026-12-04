@@ -10,30 +10,33 @@
 <link rel="stylesheet" href="{{ asset('css/base.css') }}">
 <link rel="stylesheet" href="{{ asset('css/legal.css') }}">
 <link rel="stylesheet" href="{{ asset('css/role-sidebar.css') }}">
+<link rel="stylesheet" href="{{ asset('css/portal-mobile.css') }}">
 @stack('head')
 @include('partials.role-sidebar-state')
 <script src="{{ asset('js/ui.js') }}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
 <script src="{{ asset('js/role-sidebar.js') }}" defer></script>
 </head>
-<body>
+<body class="citizen-portal">
 <a class="skip-link" href="#main-content">Skip to main content</a>
 @php($u = auth()->user())
 <div class="role-app" data-role-app>
   @include('partials.role-sidebar', ['user' => $u])
   <div class="role-workspace">
-    @auth
     <header class="role-utility-bar">
-      <button class="role-menu-toggle" id="roleSidebarMobileToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar">☰</button>
-      @unless(request()->routeIs('account.settings'))
-        <h1 class="role-page-title">@yield('title')</h1>
-      @endunless
+      <div class="role-header-left">
+        <button class="role-menu-toggle" id="roleSidebarMobileToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="roleSidebar">☰</button>
+        @include('partials.role-breadcrumb', ['user' => $u])
+      </div>
       <div class="topbar-actions">
+        @auth
         @include('partials.notification-menu')
         @include('partials.account-menu', ['accountUser' => $u, 'accountMenuClass' => 'mobile-account-menu-hidden'])
+        @else
+        <a class="btn primary role-guest-sign-in" href="/login">Sign in</a>
+        @endauth
       </div>
     </header>
-    @endauth
 
     <div class="main-wrap">
       <main class="main role-main" id="main-content">
@@ -45,6 +48,14 @@
     @include('partials.system-footer', ['footerClass' => 'citizen-system-footer'])
   </div>
 </div>
+@if(session('logged_out'))
+<script>
+    window.history.pushState(null, '', window.location.href);
+    window.addEventListener('popstate', function () {
+        window.history.pushState(null, '', window.location.href);
+    });
+</script>
+@endif
 @stack('scripts')
 </body>
 </html>

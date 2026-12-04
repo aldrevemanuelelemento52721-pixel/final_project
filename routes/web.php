@@ -13,14 +13,18 @@ use App\Http\Controllers\Admin\ViolationController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConcernController;
+use App\Http\Controllers\GuestPortalController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Staff;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn() => auth()->check()
-    ? redirect()->route(auth()->user()->homeRoute())
-    : redirect()->route('login'));
+Route::get('/', [GuestPortalController::class, 'overview'])->name('home');
+Route::get('/track-concerns', [GuestPortalController::class, 'track'])->name('guest.track');
+Route::get('/ordinances', [ConcernController::class, 'ordinances'])->name('concerns.ordinances');
+Route::get('/ordinances/{ordinance}', [ConcernController::class, 'ordinance'])->name('concerns.ordinance');
+Route::get('/ordinances/{ordinance}/download', [ConcernController::class, 'downloadOrdinance'])->name('concerns.ordinance.download');
+Route::get('/ordinances/{ordinance}/preview', [ConcernController::class, 'previewOrdinance'])->name('ordinances.preview');
 
 Route::view('/terms-of-use', 'legal.terms')->name('terms.show');
 Route::view('/privacy-policy', 'legal.privacy')->name('privacy.show');
@@ -28,6 +32,9 @@ Route::view('/privacy-policy', 'legal.privacy')->name('privacy.show');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.attempt');
+    Route::get('/find-citizen-id', [AuthController::class, 'showCitizenIdRecovery'])->name('citizen-id.recovery.form');
+    Route::post('/find-citizen-id', [AuthController::class, 'recoverCitizenId'])
+        ->middleware('throttle:3,10')->name('citizen-id.recovery');
     Route::get('/activate-otp', [AuthController::class, 'showActivation'])->name('activation.show');
     Route::post('/activate-otp', [AuthController::class, 'verifyActivation'])
         ->middleware('throttle:login')->name('activation.verify');
@@ -44,6 +51,13 @@ Route::middleware('guest')->group(function () {
     Route::post('/password/reset/new-password', [PasswordResetController::class, 'update'])->middleware('throttle:6,1')->name('password.update');
 });
 
+Route::post('/find-citizen-id/verify/{user}', [AuthController::class, 'verifyCitizenIdRecoveryEmail'])
+    ->middleware(['signed', 'throttle:3,10'])
+    ->name('citizen-id.recovery.verify.confirm');
+Route::get('/find-citizen-id/verify/{user}', [AuthController::class, 'showCitizenIdRecoveryEmailConfirmation'])
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('citizen-id.recovery.verify');
+
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
@@ -58,7 +72,6 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
     Route::post('/account/settings/contact/verify', [AccountController::class, 'verifyContactCode'])
         ->middleware('throttle:6,1')->name('account.settings.contact.verify');
     Route::delete('/account/settings/deactivate', [AccountController::class, 'deactivate'])->name('account.settings.deactivate');
-    Route::get('/ordinances/{ordinance}/preview', [ConcernController::class, 'previewOrdinance'])->name('ordinances.preview');
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -77,9 +90,6 @@ Route::middleware(['auth', 'auth.session', 'active', 'citizen'])->group(function
     Route::delete('concerns/draft', [ConcernController::class, 'clear'])->name('concerns.clear');
     Route::post('concerns', [ConcernController::class, 'store'])->name('concerns.store');
     Route::get('concerns/{concern}/confirmation', [ConcernController::class, 'confirmation'])->name('concerns.confirmation');
-    Route::get('ordinances', [ConcernController::class, 'ordinances'])->name('concerns.ordinances');
-    Route::get('ordinances/{ordinance}', [ConcernController::class, 'ordinance'])->name('concerns.ordinance');
-    Route::get('ordinances/{ordinance}/download', [ConcernController::class, 'downloadOrdinance'])->name('concerns.ordinance.download');
     Route::get('status', [ConcernController::class, 'status'])->name('concerns.status');
 });
 
@@ -90,6 +100,7 @@ Route::prefix('staff')->name('staff.')->middleware(['auth', 'auth.session', 'act
     Route::get('concerns/{concern}', [Staff\ConcernController::class, 'show'])->name('concerns.show');
     Route::get('concerns/{concern}/photo', [Staff\ConcernController::class, 'photo'])->name('concerns.photo');
     Route::post('concerns/{concern}/decision', [Staff\ConcernController::class, 'decide'])->name('concerns.decide');
+    Route::post('concerns/{concern}/disapprove', [Staff\ConcernController::class, 'disapprove'])->name('concerns.disapprove');
     Route::post('concerns/{concern}/reassign', [Staff\ConcernController::class, 'reassign'])->name('concerns.reassign');
     Route::post('concerns/{concern}/link', [Staff\ConcernController::class, 'link'])->name('concerns.link');
     Route::post('concerns/{concern}/unmatched', [Staff\ConcernController::class, 'unmatched'])->name('concerns.unmatched');

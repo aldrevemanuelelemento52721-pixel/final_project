@@ -4,6 +4,7 @@
         ->map(fn ($key) => $categories[$key]['label'] ?? ucfirst($key));
     $detailTitle = $concern->getAttribute('title') ?: $categoryLabels->first() ?: 'Concern report';
     $primaryReviewers = $concern->primaryReviewers();
+    $staffStatus = $concern->staffStatus();
     $isEnvironmentConcern = $concern->isEnvironmentRelated();
     $canDecide = ! $isEnvironmentConcern || auth()->user()->isEnvironmentCommitteeMember();
     $mapLocation = trim((string) $concern->location) ?: 'Near '.$concern->barangay;
@@ -15,22 +16,14 @@
         : (str_starts_with($reviewer, 'Committee on Environmental Protection')
             ? 'Committee on Environmental Protection'
             : $reviewer));
-    $highlightWords = $hits ?? [];
 @endphp
 
 <x-back-link :href="route('staff.concerns.index')" label="Back to all concerns" />
 
 <section class="card staff-detail-card">
   <div class="staff-detail-topline">
-    <div>
-      <div class="eyebrow">Concern reference</div>
-      <h1 class="staff-detail-reference">{{ $concern->reference }}</h1>
-    </div>
-    @if($noMatches)
-      <span class="staff-detail-status">No ordinance found</span>
-    @else
-      <span class="staff-detail-status">{{ $concern->staffStatus()[0] }}</span>
-    @endif
+    <h2 class="staff-detail-info-heading">Concern information</h2>
+    <span class="staff-detail-status {{ $staffStatus[1] }}">{{ $staffStatus[0] }}</span>
   </div>
 
   <h2 class="staff-detail-title">{{ $detailTitle }}</h2>
@@ -66,25 +59,4 @@
       @endif
     </div>
   @endif
-
-  <section class="staff-detail-evidence" aria-labelledby="concern-evidence-title">
-    <h2 id="concern-evidence-title">Concern Description &amp; Evidence</h2>
-    <div class="staff-detail-evidence-content{{ $concern->photo_path && $photoAvailable ? ' has-photo' : '' }}">
-      @if($concern->photo_path)
-        @if($photoAvailable)
-          <figure class="staff-detail-photo">
-            <a href="{{ route('staff.concerns.photo', $concern) }}" target="_blank" rel="noopener" aria-label="Open the full-size concern photo">
-              <img src="{{ route('staff.concerns.photo', $concern) }}" alt="Photo evidence for concern {{ $concern->reference }}" loading="lazy" decoding="async">
-            </a>
-            <figcaption>Attached photo · Open full-size</figcaption>
-          </figure>
-        @else
-          <p class="staff-detail-photo-unavailable" role="status">The attached concern photo is unavailable.</p>
-        @endif
-      @endif
-      <div class="staff-detail-description">
-        {!! \App\Support\Highlight::words($concern->description, $highlightWords) !!}
-      </div>
-    </div>
-  </section>
 </section>

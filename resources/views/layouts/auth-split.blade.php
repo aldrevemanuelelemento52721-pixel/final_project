@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{{ asset('css/legal.css') }}">
     @stack('styles')
 </head>
-<body class="split-auth-body">
+<body class="split-auth-body @yield('auth-body-class')">
 <div class="split-auth-shell">
     <aside class="split-auth-aside" style="--hero-bg: url('{{ asset('images/auth-side-panel.jpg') }}')">
         <div class="split-aside-brand">

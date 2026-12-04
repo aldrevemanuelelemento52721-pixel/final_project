@@ -9,10 +9,10 @@
   top:0;
   z-index:100;
   display:flex;
-  width:250px;
+  width:270px;
   height:100vh;
   min-height:0;
-  flex:0 0 250px;
+  flex:0 0 270px;
   flex-direction:column;
   padding:18px 12px 14px;
   overflow:visible;
@@ -26,7 +26,7 @@
   min-height:56px;
   align-items:center;
   gap:10px;
-  margin:0 0 16px;
+  margin:0;
   padding:0 8px 14px;
   border-bottom:1px solid rgba(255,255,255,.16);
   color:#fff;
@@ -52,12 +52,14 @@
 .role-sidebar-brand-subtitle{color:rgba(255,255,255,.72);font-size:8px;font-weight:600;letter-spacing:.045em}
 .role-sidebar-collapse{
   position:absolute;
-  top:20px;
-  right:-16px;
-  z-index:2;
+  top:60px;
+  right:-14px;
+  z-index:101;
   display:grid;
-  width:32px;
-  height:32px;
+  width:28px;
+  height:28px;
+  min-width:28px;
+  min-height:28px;
   place-items:center;
   padding:0;
   border:1px solid rgba(255,255,255,.28);
@@ -80,7 +82,7 @@
   min-height:0;
   flex:1 1 auto;
   flex-direction:column;
-  gap:4px;
+  gap:6px;
   overflow-x:hidden;
   overflow-y:auto;
   padding:0 0 10px;
@@ -92,29 +94,32 @@
   display:flex;
   width:100%;
   min-width:0;
-  min-height:44px;
+  height:42px;
+  min-height:42px;
   align-items:center;
   gap:12px;
-  padding:9px 12px;
+  padding:12px 14px;
   border:0;
   border-radius:10px;
   background:transparent;
   color:rgba(255,255,255,.88);
   font:inherit;
-  font-size:12px;
-  font-weight:600;
+  font-size:14px;
+  font-weight:700;
+  line-height:18px;
   text-align:left;
   text-decoration:none;
   cursor:pointer;
+  box-sizing:border-box;
   transition:background-color .16s ease,color .16s ease;
 }
 .role-sidebar-link:hover{background:rgba(255,255,255,.09);color:#fff;text-decoration:none}
 .role-sidebar-link.active{background:rgba(255,255,255,.14);color:#fff}
 .role-sidebar-icon{
   display:grid;
-  width:22px;
-  height:22px;
-  flex:0 0 22px;
+  width:20px;
+  height:20px;
+  flex:0 0 20px;
   place-items:center;
   color:currentColor;
 }
@@ -137,6 +142,27 @@
 }
 .role-sidebar-utilities form{min-width:0;margin:0}
 .role-sidebar-logout{font-family:inherit}
+.role-guest-sign-in{
+  display:inline-flex;
+  height:44px;
+  min-height:44px;
+  align-items:center;
+  justify-content:center;
+  padding:0 20px;
+  border-color:#0B2A5B;
+  border-radius:8px;
+  background:#0B2A5B;
+  color:#fff;
+  font-weight:700;
+  line-height:1.2;
+  text-decoration:none;
+  box-sizing:border-box;
+}
+.role-guest-sign-in:hover{
+  border-color:#173d76;
+  background:#173d76;
+  color:#fff;
+}
 .role-sidebar-backdrop{display:none}
 .sidebar-tooltip-fallback .role-sidebar-link[data-sidebar-tooltip]::after{
   position:absolute;
@@ -244,6 +270,17 @@ html.sidebar-collapsed .role-sidebar-utilities{justify-items:center}
     transform:translateX(-105%);
     transition:transform .25s ease;
   }
+  .role-sidebar-brand{margin-bottom:16px}
+  .role-sidebar-nav{gap:4px}
+  .role-sidebar-link{
+    height:auto;
+    min-height:44px;
+    padding:9px 12px;
+    font-size:12px;
+    font-weight:600;
+    line-height:normal;
+  }
+  .role-sidebar-icon{width:22px;height:22px;flex:0 0 22px}
   .role-sidebar.is-open{transform:translateX(0)}
   html.sidebar-collapsed .role-sidebar{width:min(280px,86vw);flex-basis:auto;padding-right:12px;padding-left:12px}
   html.sidebar-collapsed .role-sidebar-brand{justify-content:flex-start;gap:10px;padding-right:8px;padding-left:8px}
